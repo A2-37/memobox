@@ -532,6 +532,32 @@ def test_curate_merge_deduplicates_repeated_ids(tmp_path: Path, capsys: pytest.C
     ]
 
 
+@pytest.mark.parametrize(
+    "ids",
+    [
+        ["task-1", "task-2", "task-3"],
+        ["task-3", "task-2", "task-1"],
+        ["task-2", "task-1", "task-2", "task-3", "task-3"],
+    ],
+)
+def test_curate_merge_keeps_highest_importance_and_lowest_confidence(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], ids: list[str]
+) -> None:
+    store = JsonMemoBoxStore(tmp_path / "project")
+    store.add_mail(make_mail(1, importance="critical", confidence=0.9))
+    store.add_mail(make_mail(2, importance="low", confidence=0.0))
+    store.add_mail(make_mail(3, importance="normal", confidence=0.4))
+
+    assert main([
+        "--store", str(store.root), "curate", "merge", *ids,
+        "--subject", "Combined", "--summary", "Three related tasks", "--json",
+    ]) == 0
+    merged_id = json.loads(capsys.readouterr().out)["merged_id"]
+    for record in (store.open_mail(merged_id), store.get_index_entry(merged_id)):
+        assert record.importance == "critical"
+        assert record.confidence == 0.0
+
+
 def test_curate_merge_deduplicates_repeated_ids_without_archiving(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
